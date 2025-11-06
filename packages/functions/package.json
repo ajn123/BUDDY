@@ -1,9 +1,10 @@
 {
-  "name": "@monorepo-template/functions",
+  "name": "@BUDDY/functions",
   "version": "0.0.0",
   "type": "module",
   "dependencies": {
-    "@monorepo-template/core": "*",
+    "@aws-sdk/client-s3": "^3.925.0",
+    "@BUDDY/core": "*",
     "sst": "*"
   },
   "devDependencies": {
