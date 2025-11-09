@@ -5,6 +5,11 @@
 
 declare module "sst" {
   export interface Resource {
+    "AuthFunction": {
+      "name": string
+      "type": "sst.aws.Function"
+      "url": string
+    }
     "BUDDYBucket": {
       "name": string
       "type": "sst.aws.Bucket"
@@ -16,6 +21,11 @@ declare module "sst" {
     "ConversionFunction": {
       "name": string
       "type": "sst.aws.Function"
+    }
+    "MatchingFunction": {
+      "name": string
+      "type": "sst.aws.Function"
+      "url": string
     }
   }
 }

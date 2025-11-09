@@ -1,0 +1,71 @@
+{
+  "tableName": "questionnaire_responses",
+  "databaseName": "buddysystem",
+  "description": "User questionnaire responses for buddy matching",
+  "columns": [
+    {
+      "name": "user_id",
+      "type": "string",
+      "nullable": false,
+      "comment": "User ID (SHA256 hash of email, 16 chars)"
+    },
+    {
+      "name": "email",
+      "type": "string",
+      "nullable": false,
+      "comment": "User's email address"
+    },
+    {
+      "name": "responses",
+      "type": "string",
+      "nullable": false,
+      "comment": "JSON string of questionnaire responses"
+    },
+    {
+      "name": "completed_at",
+      "type": "timestamp",
+      "nullable": false,
+      "comment": "When questionnaire was completed"
+    },
+    {
+      "name": "year",
+      "type": "int",
+      "nullable": false,
+      "comment": "Partition: year"
+    },
+    {
+      "name": "month",
+      "type": "int",
+      "nullable": false,
+      "comment": "Partition: month"
+    },
+    {
+      "name": "day",
+      "type": "int",
+      "nullable": false,
+      "comment": "Partition: day"
+    }
+  ],
+  "partitionKeys": [
+    {
+      "name": "year",
+      "type": "int",
+      "comment": "Partition by year"
+    },
+    {
+      "name": "month",
+      "type": "int",
+      "comment": "Partition by month"
+    },
+    {
+      "name": "day",
+      "type": "int",
+      "comment": "Partition by day"
+    }
+  ],
+  "tableProperties": {
+    "classification": "parquet",
+    "typeOfData": "file"
+  }
+}
+

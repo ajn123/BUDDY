@@ -1,0 +1,83 @@
+{
+  "tableName": "answers",
+  "databaseName": "buddysystem",
+  "description": "Test table for ETL processing - stores answer data",
+  "columns": [
+    {
+      "name": "answer_id",
+      "type": "string",
+      "nullable": false,
+      "comment": "Unique answer ID"
+    },
+    {
+      "name": "question_id",
+      "type": "string",
+      "nullable": true,
+      "comment": "Question ID this answer belongs to"
+    },
+    {
+      "name": "user_id",
+      "type": "string",
+      "nullable": false,
+      "comment": "User who provided the answer"
+    },
+    {
+      "name": "answer_text",
+      "type": "string",
+      "nullable": true,
+      "comment": "The answer text"
+    },
+    {
+      "name": "answer_value",
+      "type": "int",
+      "nullable": true,
+      "comment": "Numeric answer value if applicable"
+    },
+    {
+      "name": "created_at",
+      "type": "timestamp",
+      "nullable": false,
+      "comment": "When the answer was created"
+    },
+    {
+      "name": "year",
+      "type": "int",
+      "nullable": false,
+      "comment": "Partition: year"
+    },
+    {
+      "name": "month",
+      "type": "int",
+      "nullable": false,
+      "comment": "Partition: month"
+    },
+    {
+      "name": "day",
+      "type": "int",
+      "nullable": false,
+      "comment": "Partition: day"
+    }
+  ],
+  "partitionKeys": [
+    {
+      "name": "year",
+      "type": "int",
+      "comment": "Partition by year"
+    },
+    {
+      "name": "month",
+      "type": "int",
+      "comment": "Partition by month"
+    },
+    {
+      "name": "day",
+      "type": "int",
+      "comment": "Partition by day"
+    }
+  ],
+  "tableProperties": {
+    "classification": "parquet",
+    "typeOfData": "file"
+  }
+}
+

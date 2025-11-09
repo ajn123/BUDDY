@@ -1,0 +1,89 @@
+{
+  "tableName": "users",
+  "databaseName": "buddysystem",
+  "description": "User authentication and profile data in Parquet format",
+  "columns": [
+    {
+      "name": "user_id",
+      "type": "string",
+      "nullable": false,
+      "comment": "Unique user ID (SHA256 hash of email, 16 chars)"
+    },
+    {
+      "name": "email",
+      "type": "string",
+      "nullable": false,
+      "comment": "User's email address"
+    },
+    {
+      "name": "username",
+      "type": "string",
+      "nullable": true,
+      "comment": "Cognito username"
+    },
+    {
+      "name": "user_status",
+      "type": "string",
+      "nullable": true,
+      "comment": "User status in Cognito (CONFIRMED, UNCONFIRMED, etc.)"
+    },
+    {
+      "name": "created_at",
+      "type": "timestamp",
+      "nullable": false,
+      "comment": "User creation timestamp"
+    },
+    {
+      "name": "last_login_at",
+      "type": "timestamp",
+      "nullable": true,
+      "comment": "Last login timestamp"
+    },
+    {
+      "name": "name",
+      "type": "string",
+      "nullable": true,
+      "comment": "User's name (from user_attributes)"
+    },
+    {
+      "name": "year",
+      "type": "int",
+      "nullable": false,
+      "comment": "Partition: year"
+    },
+    {
+      "name": "month",
+      "type": "int",
+      "nullable": false,
+      "comment": "Partition: month"
+    },
+    {
+      "name": "day",
+      "type": "int",
+      "nullable": false,
+      "comment": "Partition: day"
+    }
+  ],
+  "partitionKeys": [
+    {
+      "name": "year",
+      "type": "int",
+      "comment": "Partition by year"
+    },
+    {
+      "name": "month",
+      "type": "int",
+      "comment": "Partition by month"
+    },
+    {
+      "name": "day",
+      "type": "int",
+      "comment": "Partition by day"
+    }
+  ],
+  "tableProperties": {
+    "classification": "parquet",
+    "typeOfData": "file"
+  }
+}
+

@@ -1,0 +1,101 @@
+{
+  "tableName": "questions",
+  "databaseName": "buddysystem",
+  "description": "Processed questions data in Parquet format",
+  "columns": [
+    {
+      "name": "id",
+      "type": "string",
+      "nullable": false,
+      "comment": "Unique question ID (SHA256 hash of question text, 16 chars)"
+    },
+    {
+      "name": "question_id",
+      "type": "string",
+      "nullable": true,
+      "comment": "Alternative question ID"
+    },
+    {
+      "name": "question",
+      "type": "string",
+      "nullable": false,
+      "comment": "Question text"
+    },
+    {
+      "name": "answer",
+      "type": "string",
+      "nullable": true,
+      "comment": "Answer text"
+    },
+    {
+      "name": "source_file",
+      "type": "string",
+      "nullable": true,
+      "comment": "Source file path"
+    },
+    {
+      "name": "created_at",
+      "type": "timestamp",
+      "nullable": true,
+      "comment": "Creation timestamp"
+    },
+    {
+      "name": "processed_at",
+      "type": "timestamp",
+      "nullable": true,
+      "comment": "Processing timestamp"
+    },
+    {
+      "name": "processed_by",
+      "type": "string",
+      "nullable": true,
+      "comment": "Processing job name"
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "nullable": true,
+      "comment": "Processing status"
+    },
+    {
+      "name": "year",
+      "type": "int",
+      "nullable": true,
+      "comment": "Partition: year"
+    },
+    {
+      "name": "month",
+      "type": "int",
+      "nullable": true,
+      "comment": "Partition: month"
+    },
+    {
+      "name": "day",
+      "type": "int",
+      "nullable": true,
+      "comment": "Partition: day"
+    }
+  ],
+  "partitionKeys": [
+    {
+      "name": "year",
+      "type": "int",
+      "comment": "Partition by year"
+    },
+    {
+      "name": "month",
+      "type": "int",
+      "comment": "Partition by month"
+    },
+    {
+      "name": "day",
+      "type": "int",
+      "comment": "Partition by day"
+    }
+  ],
+  "tableProperties": {
+    "classification": "parquet",
+    "compressionType": "snappy"
+  }
+}
+

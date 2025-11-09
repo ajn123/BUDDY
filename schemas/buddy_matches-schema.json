@@ -1,0 +1,107 @@
+{
+  "tableName": "buddy_matches",
+  "databaseName": "buddysystem",
+  "description": "Buddy pairings and match information",
+  "columns": [
+    {
+      "name": "match_id",
+      "type": "string",
+      "nullable": false,
+      "comment": "Unique match ID"
+    },
+    {
+      "name": "user1_id",
+      "type": "string",
+      "nullable": false,
+      "comment": "First user's ID"
+    },
+    {
+      "name": "user2_id",
+      "type": "string",
+      "nullable": false,
+      "comment": "Second user's ID"
+    },
+    {
+      "name": "user1_email",
+      "type": "string",
+      "nullable": false,
+      "comment": "First user's email"
+    },
+    {
+      "name": "user2_email",
+      "type": "string",
+      "nullable": false,
+      "comment": "Second user's email"
+    },
+    {
+      "name": "match_score",
+      "type": "double",
+      "nullable": true,
+      "comment": "Compatibility score (0-100)"
+    },
+    {
+      "name": "week_start",
+      "type": "timestamp",
+      "nullable": false,
+      "comment": "Start of the week for this match"
+    },
+    {
+      "name": "week_end",
+      "type": "timestamp",
+      "nullable": false,
+      "comment": "End of the week for this match"
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "nullable": false,
+      "comment": "Match status: active, completed, cancelled"
+    },
+    {
+      "name": "created_at",
+      "type": "timestamp",
+      "nullable": false,
+      "comment": "When match was created"
+    },
+    {
+      "name": "year",
+      "type": "int",
+      "nullable": false,
+      "comment": "Partition: year"
+    },
+    {
+      "name": "month",
+      "type": "int",
+      "nullable": false,
+      "comment": "Partition: month"
+    },
+    {
+      "name": "day",
+      "type": "int",
+      "nullable": false,
+      "comment": "Partition: day"
+    }
+  ],
+  "partitionKeys": [
+    {
+      "name": "year",
+      "type": "int",
+      "comment": "Partition by year"
+    },
+    {
+      "name": "month",
+      "type": "int",
+      "comment": "Partition by month"
+    },
+    {
+      "name": "day",
+      "type": "int",
+      "comment": "Partition by day"
+    }
+  ],
+  "tableProperties": {
+    "classification": "parquet",
+    "typeOfData": "file"
+  }
+}
+

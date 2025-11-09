@@ -3,11 +3,15 @@
   "version": "0.0.0",
   "type": "module",
   "dependencies": {
+    "@aws-sdk/client-glue": "^3.925.0",
+    "@aws-sdk/client-s3": "^3.925.0",
     "@BUDDY/core": "*",
     "sst": "*"
   },
   "scripts": {
-    "shell": "sst shell tsx"
+    "shell": "sst shell tsx",
+    "get:schema": "tsx src/getGlueSchema.ts",
+    "sync:glue": "tsx ../../scripts/sync-glue.ts"
   },
   "devDependencies": {
     "@types/node": "^22",
