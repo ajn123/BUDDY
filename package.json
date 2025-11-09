@@ -4,7 +4,11 @@
   "workspaces": [
     "packages/*"
   ],
-  "scripts": {},
+  "scripts": {
+    "sync-schemas": "tsx scripts/sync-schema.ts --all",
+    "sync-schema": "tsx scripts/sync-schema.ts",
+    "generate-types": "tsx packages/lib/src/generate-types.ts"
+  },
   "devDependencies": {
     "@tsconfig/node22": "^22",
     "typescript": "^5"

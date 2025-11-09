@@ -72,3 +72,13 @@ aws logs tail /aws-glue/jobs/output --follow
 └── scripts/          # Utility scripts
     └── sync-glue.ts  # Sync local scripts to S3
 ```
+
+
+
+# Database
+We are using athena, schemas are defined in /schemas
+if you want to sync the local schema changes with Glue Catalog run
+```
+    npx sst shell
+    npm run sync-schemas
+```

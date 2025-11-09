@@ -17,7 +17,7 @@ import { createAthenaTable, createAthenaTables, createAllAthenaTables } from "./
  * 
  * Workflow:
  * 1. Deploy infrastructure: npx sst deploy
- * 2. Create Iceberg tables: npx tsx scripts/create-iceberg-via-athena.ts <schema-file>
+ * 2. Sync schemas: npm run sync-schemas (generates types + creates tables in Glue)
  * 3. Set up crawlers: See infra/crawlers.ts (create crawlers for raw data)
  * 4. Crawlers automatically detect schema changes in raw data
  * 5. ETL processes move data from raw tables to Iceberg tables
@@ -52,11 +52,12 @@ export const athenaDatabase = new aws.glue.CatalogDatabase("AthenaDatabase", {
   dependsOn: [bucket],
 });
 
-
 // Auto-create tables from all schema files
-// This creates Iceberg tables for each schema
-// Iceberg tables are created via Athena DDL (CREATE TABLE ... USING ICEBERG)
-// After deployment, run: npx tsx scripts/create-iceberg-via-athena.ts <schema-file>
+// This creates placeholder references for Iceberg tables
+// Actual Iceberg tables are created via Athena DDL using the sync script
+// 
+// After deployment, run: npm run sync-schemas
+// This will generate TypeScript types and create all Iceberg tables in Glue Data Catalog
 // 
 // Glue Data Crawlers can be set up to automatically detect schema changes in raw data
 // Example: import { createTableCrawler } from "./crawlers";

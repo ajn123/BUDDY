@@ -1,10 +1,10 @@
 {
   "tableName": "answers",
   "databaseName": "buddysystem",
-  "description": "Test table for ETL processing - stores answer data",
+  "description": "stores answer data",
   "columns": [
     {
-      "name": "answer_id",
+      "name": "id",
       "type": "string",
       "nullable": false,
       "comment": "Unique answer ID"

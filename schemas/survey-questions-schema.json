@@ -1,83 +1,82 @@
 {
-  "schema": {
-    "name": "survey_questions",
-    "type": "record",
-    "fields": [
-      {
-        "name": "question_id",
-        "type": "string",
-        "doc": "SHA256 hash of the question (16 chars)"
-      },
-      {
-        "name": "question",
-        "type": "string",
-        "doc": "The survey question text (max 500 chars)"
-      },
-      {
-        "name": "source_file",
-        "type": "string",
-        "doc": "S3 key of the original raw file"
-      },
-      {
-        "name": "processed_at",
-        "type": "long",
-        "logicalType": "timestamp-millis",
-        "doc": "Processing timestamp in milliseconds"
-      },
-      {
-        "name": "processed_by",
-        "type": "string",
-        "doc": "Name of the processing function/service"
-      },
-      {
-        "name": "status",
-        "type": "string",
-        "doc": "Processing status (e.g., 'processed', 'failed')"
-      },
-      {
-        "name": "year",
-        "type": "int",
-        "doc": "Partition: year"
-      },
-      {
-        "name": "month",
-        "type": "int",
-        "doc": "Partition: month (1-12)"
-      },
-      {
-        "name": "day",
-        "type": "int",
-        "doc": "Partition: day (1-31)"
-      }
-    ]
-  },
-  "iceberg": {
-    "table": "buddy.survey_questions",
-    "columns": {
-      "question_id": "varchar(16)",
-      "question": "varchar(500)",
-      "source_file": "varchar(500)",
-      "processed_at": "timestamp",
-      "processed_by": "varchar(50)",
-      "status": "varchar(20)",
-      "year": "int",
-      "month": "int",
-      "day": "int"
+  "tableName": "survey_questions",
+  "databaseName": "buddysystem",
+  "description": "Survey questions data in Parquet format",
+  "columns": [
+    {
+      "name": "id",
+      "type": "string",
+      "nullable": false,
+      "comment": "SHA256 hash of the question (16 chars)"
     },
-    "partitioning": ["year", "month", "day"]
-  },
-  "parquet": {
-    "schema": {
-      "question_id": { "type": "UTF8" },
-      "question": { "type": "UTF8" },
-      "source_file": { "type": "UTF8" },
-      "processed_at": { "type": "TIMESTAMP_MILLIS" },
-      "processed_by": { "type": "UTF8" },
-      "status": { "type": "UTF8" },
-      "year": { "type": "INT32" },
-      "month": { "type": "INT32" },
-      "day": { "type": "INT32" }
+    {
+      "name": "question",
+      "type": "string",
+      "nullable": false,
+      "comment": "The survey question text (max 500 chars)"
+    },
+    {
+      "name": "source_file",
+      "type": "string",
+      "nullable": true,
+      "comment": "S3 key of the original raw file"
+    },
+    {
+      "name": "processed_at",
+      "type": "timestamp",
+      "nullable": true,
+      "comment": "Processing timestamp in milliseconds"
+    },
+    {
+      "name": "processed_by",
+      "type": "string",
+      "nullable": true,
+      "comment": "Name of the processing function/service"
+    },
+    {
+      "name": "status",
+      "type": "string",
+      "nullable": true,
+      "comment": "Processing status (e.g., 'processed', 'failed')"
+    },
+    {
+      "name": "year",
+      "type": "int",
+      "nullable": true,
+      "comment": "Partition: year"
+    },
+    {
+      "name": "month",
+      "type": "int",
+      "nullable": true,
+      "comment": "Partition: month (1-12)"
+    },
+    {
+      "name": "day",
+      "type": "int",
+      "nullable": true,
+      "comment": "Partition: day (1-31)"
     }
+  ],
+  "partitionKeys": [
+    {
+      "name": "year",
+      "type": "int",
+      "comment": "Partition by year"
+    },
+    {
+      "name": "month",
+      "type": "int",
+      "comment": "Partition by month"
+    },
+    {
+      "name": "day",
+      "type": "int",
+      "comment": "Partition by day"
+    }
+  ],
+  "tableProperties": {
+    "classification": "parquet",
+    "compressionType": "snappy"
   }
 }
-

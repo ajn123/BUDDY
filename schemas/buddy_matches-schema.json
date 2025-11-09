@@ -4,7 +4,7 @@
   "description": "Buddy pairings and match information",
   "columns": [
     {
-      "name": "match_id",
+      "name": "id",
       "type": "string",
       "nullable": false,
       "comment": "Unique match ID"

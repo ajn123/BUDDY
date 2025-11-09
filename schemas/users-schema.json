@@ -4,7 +4,7 @@
   "description": "User authentication and profile data in Parquet format",
   "columns": [
     {
-      "name": "user_id",
+      "name": "id",
       "type": "string",
       "nullable": false,
       "comment": "Unique user ID (SHA256 hash of email, 16 chars)"
@@ -26,6 +26,13 @@
       "type": "string",
       "nullable": true,
       "comment": "User status in Cognito (CONFIRMED, UNCONFIRMED, etc.)"
+    },
+    {
+      "name": "is_admin",
+      "type": "boolean",
+      "nullable": false,
+      "default": false,
+      "comment": "Whether the user is an admin"
     },
     {
       "name": "created_at",

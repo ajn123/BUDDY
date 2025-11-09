@@ -10,12 +10,6 @@
       "comment": "Unique question ID (SHA256 hash of question text, 16 chars)"
     },
     {
-      "name": "question_id",
-      "type": "string",
-      "nullable": true,
-      "comment": "Alternative question ID"
-    },
-    {
       "name": "question",
       "type": "string",
       "nullable": false,
