@@ -43,12 +43,15 @@ export const authFunction = new sst.aws.Function("AuthFunction", {
     {
       actions: [
         "cognito-idp:SignUp",
+        "cognito-idp:ConfirmSignUp",
+        "cognito-idp:ResendConfirmationCode",
         "cognito-idp:InitiateAuth",
         "cognito-idp:RespondToAuthChallenge",
         "cognito-idp:GetUser",
         "cognito-idp:AdminGetUser",
         "cognito-idp:AdminCreateUser",
         "cognito-idp:AdminSetUserPassword",
+        "cognito-idp:AdminUpdateUserAttributes",
         "cognito-idp:AdminInitiateAuth",
         "cognito-idp:AdminRespondToAuthChallenge",
       ],

@@ -92,6 +92,7 @@ export default function LoginPage() {
       const data = await response.json();
 
       if (data.success && data.accessToken) {
+        // Confirmed user - logged in immediately with tokens
         // Store tokens
         localStorage.setItem("accessToken", data.accessToken);
         localStorage.setItem("idToken", data.idToken);
@@ -99,6 +100,10 @@ export default function LoginPage() {
           localStorage.setItem("refreshToken", data.refreshToken);
         }
         router.push("/");
+      } else if (data.success && data.session) {
+        // Unconfirmed user - need to verify code
+        setSession(data.session);
+        setStep("verify");
       } else {
         setError(data.error || "Invalid verification code");
       }
@@ -209,9 +214,8 @@ export default function LoginPage() {
                   type="text"
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-                  placeholder="123456"
+                  placeholder="Enter verification code"
                   required
-                  maxLength={6}
                   className="mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-center text-2xl tracking-widest text-black shadow-sm focus:border-green-500 focus:outline-none focus:ring-green-500 dark:border-zinc-600 dark:bg-zinc-800 dark:text-white"
                 />
               </div>

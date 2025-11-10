@@ -10,10 +10,11 @@ export default $config({
     };
   },
   async run() {
-    const { bucket } = await import("./infra/storage");
     // const api = await import("./in  events: ["s3:ObjectCreated:*", "s3:ObjectRemoved:*"]fra/api");
+    // const glue = await import("./infra/glue");
+   
+    const { bucket } = await import("./infra/storage");
     const nextjs = await import("./infra/web");
-    const glue = await import("./infra/glue");
     const functions = await import("./infra/functions");
     const auth = await import("./infra/auth");
     const athena = await import("./infra/athena");
@@ -30,6 +31,8 @@ export default $config({
       MatchingFunction: functions.matchingFunction,
       AthenaDatabase: athena.athenaDatabase,
       CrawlerRole: crawlers.crawlerRole.arn,
+      userPool: auth.userPool.id,
+      userPoolClient: auth.userPoolClient.id,
     };
   },
 });

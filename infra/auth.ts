@@ -1,17 +1,19 @@
 import { bucket } from "./storage";
+/// <reference types="@pulumi/aws" />
 
 /**
  * Authentication Infrastructure
  * 
- * Uses AWS Cognito User Pool with email-based verification.
+ * Uses AWS Cognito User Pool with email-based OTP (One-Time Password) authentication.
  * Supports both web and mobile applications.
  * 
- * Email verification is handled automatically by Cognito via SES.
+ * OTP verification is handled automatically by Cognito via SES.
  * Uses the find-a-buddy.com SES identity for sending emails.
  */
 
 // IAM role for Cognito to send emails via SES
 // Cognito will use this role when emailSendingAccount is set to "DEVELOPER"
+// @ts-ignore - aws is available globally in SST/Pulumi context
 export const cognitoEmailRole = new aws.iam.Role("CognitoEmailRole", {
   assumeRolePolicy: JSON.stringify({
     Version: "2012-10-17",
@@ -67,10 +69,10 @@ export const userPool = new aws.cognito.UserPool("BUDDYUserPool", {
       },
     ],
   },
-  // Email verification message
+  // Email OTP message template
   verificationMessageTemplate: {
-    emailSubject: "Verify your email address",
-    emailMessage: "Your verification code is {####}",
+    emailSubject: "Your login code",
+    emailMessage: "Your login code is {####}",
   },
   // Configure SES for email sending using find-a-buddy.com identity
   emailConfiguration: {
@@ -97,10 +99,14 @@ export const userPoolClient = new aws.cognito.UserPoolClient("BUDDYUserPoolClien
   userPoolId: userPool.id,
   generateSecret: false, // Public client for web/mobile
   explicitAuthFlows: [
-    "ALLOW_USER_PASSWORD_AUTH",
-    "ALLOW_USER_SRP_AUTH",
+    "ALLOW_USER_AUTH", // Required for OTP authentication (login)
+    "ALLOW_USER_PASSWORD_AUTH", // Required for signup confirmation (authenticate after ConfirmSignUp)
     "ALLOW_REFRESH_TOKEN_AUTH",
-    "ALLOW_CUSTOM_AUTH",
   ],
+  // Token expiration settings for infinite sessions
+  // These values work with the User Pool token validity units
+  accessTokenValidity: 24, // 24 hours (maximum)
+  idTokenValidity: 1, // 1 hour (maximum)
+  refreshTokenValidity: 3650, // ~10 years (maximum) - enables "infinite" sessions
 });
 

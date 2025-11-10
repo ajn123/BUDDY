@@ -394,6 +394,7 @@ export default function DashboardPage() {
           <div className="flex items-center justify-between">
             <h1 className="text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
               Your Buddy
+              {match?.user2_email}
             </h1>
             <button
               onClick={handleLogout}

@@ -22,11 +22,12 @@ const cognitoClient = new CognitoIdentityProviderClient({});
 const s3Client = new S3Client({});
 
 interface AuthEvent {
-  action: "requestCode" | "verifyCode" | "getUser";
+  action: "requestCode" | "verifyCode" | "getUser" | "refreshToken";
   email?: string;
   code?: string;
   session?: string;
   accessToken?: string;
+  refreshToken?: string;
   mode?: "signup" | "login";
 }
 
@@ -59,6 +60,9 @@ async function requestCode(email: string, userPoolId: string, clientId: string, 
         // User exists, proceed with login flow
         console.log(`User exists for login: ${normalizedEmail}, status: ${userInfo.UserStatus}`);
 
+          // SECURITY: Always require email verification for login (even for confirmed users)
+          // This prevents unauthorized access by requiring proof of email ownership
+          
           // If user is not confirmed, resend confirmation code
           if (userInfo.UserStatus === "UNCONFIRMED") {
             // Resend confirmation code via AdminCreateUser with RESEND
@@ -121,192 +125,193 @@ async function requestCode(email: string, userPoolId: string, clientId: string, 
             );
           }
 
-          // For ALL users (including confirmed), always require email verification on login
-          // Resend verification code for existing users
+          // For ALL users (confirmed and unconfirmed), use native OTP flow
+          // Use USER_AUTH flow which supports OTP authentication
+          // Note: This requires the User Pool to have SignInPolicy configured with EMAIL_OTP
+          // If not configured, this will fail and we'll need to configure it manually
           try {
-            // Try ResendConfirmationCode first (works for unconfirmed users)
+            // Try USER_AUTH flow first (requires SignInPolicy configuration)
+            let authResponse;
             try {
-              await cognitoClient.send(
-                new ResendConfirmationCodeCommand({
+              authResponse = await cognitoClient.send(
+                new InitiateAuthCommand({
+                  AuthFlow: "USER_AUTH",
                   ClientId: clientId,
-                  Username: normalizedEmail,
+                  AuthParameters: {
+                    USERNAME: normalizedEmail,
+                  },
                 })
               );
-              console.log(`Verification code resent to ${normalizedEmail} (unconfirmed user)`);
-            } catch (resendError: any) {
-              // Check for limit exceeded errors
+            } catch (userAuthError: any) {
+              // If USER_AUTH fails, try AdminInitiateAuth as fallback
               if (
-                resendError.name === "LimitExceededException" ||
-                resendError.name === "TooManyRequestsException" ||
-                resendError.message?.includes("limit exceeded") ||
-                resendError.message?.includes("too many") ||
-                resendError.message?.includes("throttl")
+                userAuthError.name === "InvalidParameterException" ||
+                userAuthError.message?.includes("Invalid auth flow") ||
+                userAuthError.message?.includes("USER_AUTH") ||
+                userAuthError.message?.includes("not supported")
               ) {
-                throw new Error("Limit exceeded. Please wait a few minutes before trying again.");
-              }
-              
-              // Check for unsupported user state
-              if (
-                resendError.name === "UnsupportedUserStateException" ||
-                resendError.message?.includes("UnsupportedUserState") ||
-                resendError.message?.includes("user state")
-              ) {
-                throw new Error("Unable to send verification code. Your account may need to be reset. Please contact support.");
-              }
-              
-              // If ResendConfirmationCode fails (user already confirmed), we need to handle confirmed users
-              if (resendError.name === "NotAuthorizedException" || resendError.message?.includes("already confirmed")) {
-                // For confirmed users, temporarily unconfirm email to allow resending verification code
-                try {
-                  // Temporarily set email_verified to false to allow resending
-                  await cognitoClient.send(
-                    new AdminUpdateUserAttributesCommand({
-                      UserPoolId: userPoolId,
-                      Username: normalizedEmail,
-                      UserAttributes: [
-                        {
-                          Name: "email_verified",
-                          Value: "false",
-                        },
-                      ],
-                    })
-                  );
-                  
-                  // Now resend the confirmation code
-                  await cognitoClient.send(
-                    new ResendConfirmationCodeCommand({
-                      ClientId: clientId,
-                      Username: normalizedEmail,
-                    })
-                  );
-                  
-                  console.log(`Verification code resent to ${normalizedEmail} (confirmed user - temporarily unconfirmed)`);
-                } catch (adminResendError: any) {
-                  console.error("Error resending code for confirmed user:", adminResendError);
-                  
-                  // Check for limit exceeded errors
-                  if (
-                    adminResendError.name === "LimitExceededException" ||
-                    adminResendError.name === "TooManyRequestsException" ||
-                    adminResendError.message?.includes("limit exceeded") ||
-                    adminResendError.message?.includes("too many") ||
-                    adminResendError.message?.includes("throttl")
-                  ) {
-                    throw new Error("Limit exceeded. Please wait a few minutes before trying again.");
-                  }
-                  
-                  // Check for unsupported user state - user might be in a state that doesn't allow resending
-                  if (
-                    adminResendError.name === "UnsupportedUserStateException" ||
-                    adminResendError.message?.includes("UnsupportedUserState") ||
-                    adminResendError.message?.includes("user state")
-                  ) {
-                    // If user is in an unsupported state, try to authenticate directly instead
-                    console.log(`User in unsupported state for resend, attempting direct authentication`);
-                    try {
-                      const directAuthResponse = await cognitoClient.send(
-                        new InitiateAuthCommand({
-                          AuthFlow: "USER_PASSWORD_AUTH",
-                          ClientId: clientId,
-                          AuthParameters: {
-                            USERNAME: normalizedEmail,
-                            PASSWORD: "TempPassword123!@#",
-                          },
-                        })
-                      );
-                      
-                      if (directAuthResponse.AuthenticationResult) {
-                        // User can authenticate directly, return tokens
-                        await writeUserToRaw(normalizedEmail, userPoolId, directAuthResponse.AuthenticationResult.AccessToken!);
-                        return {
-                          success: true,
-                          accessToken: directAuthResponse.AuthenticationResult.AccessToken,
-                          idToken: directAuthResponse.AuthenticationResult.IdToken,
-                          refreshToken: directAuthResponse.AuthenticationResult.RefreshToken,
-                        };
-                      }
-                    } catch (directAuthError: any) {
-                      console.error("Direct authentication also failed:", directAuthError);
-                      throw new Error("Unable to send verification code. Your account may need to be reset. Please contact support.");
-                    }
-                  }
-                  
-                  // Try alternative: AdminCreateUser with RESEND
-                  try {
-                    await cognitoClient.send(
-                      new AdminCreateUserCommand({
-                        UserPoolId: userPoolId,
-                        Username: normalizedEmail,
-                        MessageAction: "RESEND",
-                      })
-                    );
-                    console.log(`Verification code resent via AdminCreateUser to ${normalizedEmail}`);
-                  } catch (altError: any) {
-                    console.error("All resend methods failed:", altError);
-                    
-                    // Check for limit exceeded in alternative method too
-                    if (
-                      altError.name === "LimitExceededException" ||
-                      altError.name === "TooManyRequestsException" ||
-                      altError.message?.includes("limit exceeded") ||
-                      altError.message?.includes("too many") ||
-                      altError.message?.includes("throttl")
-                    ) {
-                      throw new Error("Limit exceeded. Please wait a few minutes before trying again.");
-                    }
-                    
-                    // Check for unsupported user state in alternative method
-                    if (
-                      altError.name === "UnsupportedUserStateException" ||
-                      altError.message?.includes("UnsupportedUserState") ||
-                      altError.message?.includes("user state")
-                    ) {
-                      throw new Error("Unable to send verification code. Your account may need to be reset. Please contact support.");
-                    }
-                    
-                    throw new Error("Could not resend verification code. Please try again.");
-                  }
-                }
+                console.log(`USER_AUTH not available, trying AdminInitiateAuth for ${normalizedEmail}`);
+                // Fallback: Use AdminInitiateAuth with USER_AUTH flow
+                authResponse = await cognitoClient.send(
+                  new AdminInitiateAuthCommand({
+                    UserPoolId: userPoolId,
+                    ClientId: clientId,
+                    AuthFlow: "USER_AUTH",
+                    AuthParameters: {
+                      USERNAME: normalizedEmail,
+                    },
+                  })
+                );
               } else {
-                throw resendError;
+                throw userAuthError;
               }
             }
 
-            // Return session requiring verification
-            return {
-              success: true,
-              session: normalizedEmail,
-              message: "Verification code sent. Please check your email for the verification code.",
-            };
-          } catch (resendError: any) {
-            console.error("Error resending verification code:", resendError);
+            console.log(`Auth response for ${normalizedEmail}:`, {
+              challengeName: authResponse.ChallengeName,
+              hasSession: !!authResponse.Session,
+              hasTokens: !!authResponse.AuthenticationResult,
+              challengeParameters: authResponse.ChallengeParameters,
+            });
+
+            // Check if we got a challenge (OTP required)
+            if (authResponse.ChallengeName && authResponse.Session) {
+              const challengeName = authResponse.ChallengeName;
+              
+              // If we got SELECT_CHALLENGE, we need to respond with EMAIL_OTP selection
+              if (challengeName === "SELECT_CHALLENGE") {
+                console.log(`Selecting EMAIL_OTP for ${normalizedEmail}`);
+                // Respond to SELECT_CHALLENGE by selecting EMAIL_OTP
+                // The ANSWER parameter should contain the selected challenge type
+                const selectResponse = await cognitoClient.send(
+                  new RespondToAuthChallengeCommand({
+                    ClientId: clientId,
+                    ChallengeName: "SELECT_CHALLENGE",
+                    Session: authResponse.Session,
+                    ChallengeResponses: {
+                      USERNAME: normalizedEmail,
+                      ANSWER: "EMAIL_OTP", // Select email OTP using ANSWER parameter
+                    },
+                  })
+                );
+
+                console.log(`After SELECT_CHALLENGE response for ${normalizedEmail}:`, {
+                  challengeName: selectResponse.ChallengeName,
+                  hasSession: !!selectResponse.Session,
+                  hasTokens: !!selectResponse.AuthenticationResult,
+                });
+
+                // After selecting EMAIL_OTP, we should get EMAIL_OTP challenge
+                if (selectResponse.ChallengeName === "EMAIL_OTP" && selectResponse.Session) {
+                  console.log(`OTP verification code sent to ${normalizedEmail} via EMAIL_OTP challenge`);
+                  return {
+                    success: true,
+                    session: selectResponse.Session,
+                    challengeName: "EMAIL_OTP",
+                    message: "Verification code sent. Please check your email for the one-time password (OTP).",
+                  };
+                }
+
+                // If we got tokens directly (shouldn't happen, but handle it)
+                if (selectResponse.AuthenticationResult) {
+                  await writeUserToRaw(normalizedEmail, userPoolId, selectResponse.AuthenticationResult.AccessToken!);
+                  return {
+                    success: true,
+                    accessToken: selectResponse.AuthenticationResult.AccessToken,
+                    idToken: selectResponse.AuthenticationResult.IdToken,
+                    refreshToken: selectResponse.AuthenticationResult.RefreshToken,
+                    message: "Logged in successfully",
+                  };
+                }
+
+                // Return the session even if challenge name is different
+                return {
+                  success: true,
+                  session: selectResponse.Session || authResponse.Session,
+                  challengeName: selectResponse.ChallengeName || challengeName,
+                  message: "Verification code sent. Please check your email for the one-time password (OTP).",
+                };
+              }
+              
+              // Check if it's an OTP challenge (EMAIL_OTP, SMS_OTP, etc.)
+              if (challengeName.includes("OTP") || challengeName === "CUSTOM_CHALLENGE") {
+                console.log(`OTP verification code sent to ${normalizedEmail} via USER_AUTH flow (challenge: ${challengeName})`);
+                return {
+                  success: true,
+                  session: authResponse.Session, // Store the session for OTP verification
+                  challengeName: challengeName,
+                  message: "Verification code sent. Please check your email for the one-time password (OTP).",
+                };
+              }
+              
+              // If it's a different challenge, still return the session
+              console.log(`Challenge received for ${normalizedEmail}: ${challengeName}`);
+              return {
+                success: true,
+                session: authResponse.Session,
+                challengeName: challengeName,
+                message: "Verification code sent. Please check your email for the one-time password (OTP).",
+              };
+            }
+
+            // If we got tokens directly (shouldn't happen with OTP, but handle it)
+            if (authResponse.AuthenticationResult) {
+              await writeUserToRaw(normalizedEmail, userPoolId, authResponse.AuthenticationResult.AccessToken!);
+              return {
+                success: true,
+                accessToken: authResponse.AuthenticationResult.AccessToken,
+                idToken: authResponse.AuthenticationResult.IdToken,
+                refreshToken: authResponse.AuthenticationResult.RefreshToken,
+                message: "Logged in successfully",
+              };
+            }
+
+            // If we got here, the response is unexpected - log it for debugging
+            console.error("Unexpected auth response:", JSON.stringify(authResponse, null, 2));
+            throw new Error(`Unexpected auth response - no challenge or tokens. ChallengeName: ${authResponse.ChallengeName || "none"}, HasSession: ${!!authResponse.Session}`);
+          } catch (authError: any) {
+            console.error("Error initiating OTP auth:", authError);
+            console.error("Auth error details:", {
+              name: authError.name,
+              message: authError.message,
+              code: authError.$metadata?.httpStatusCode,
+            });
             
             // Check for limit exceeded errors
             if (
-              resendError.name === "LimitExceededException" ||
-              resendError.name === "TooManyRequestsException" ||
-              resendError.message?.includes("limit exceeded") ||
-              resendError.message?.includes("too many") ||
-              resendError.message?.includes("throttl")
+              authError.name === "LimitExceededException" ||
+              authError.name === "TooManyRequestsException" ||
+              authError.message?.includes("limit exceeded") ||
+              authError.message?.includes("too many") ||
+              authError.message?.includes("throttl")
             ) {
               throw new Error("Limit exceeded. Please wait a few minutes before trying again.");
             }
             
+            // Check for user not found
+            if (authError.name === "UserNotFoundException") {
+              throw new Error("No account found with this email. Please sign up first.");
+            }
+            
+            // Check for invalid auth flow (USER_AUTH might not be enabled)
+            if (
+              authError.name === "InvalidParameterException" ||
+              authError.message?.includes("Invalid auth flow") ||
+              authError.message?.includes("USER_AUTH")
+            ) {
+              throw new Error("OTP authentication is not properly configured. Please contact support.");
+            }
+            
             // Check for unsupported user state
             if (
-              resendError.name === "UnsupportedUserStateException" ||
-              resendError.message?.includes("UnsupportedUserState") ||
-              resendError.message?.includes("user state")
+              authError.name === "UnsupportedUserStateException" ||
+              authError.message?.includes("UnsupportedUserState") ||
+              authError.message?.includes("user state")
             ) {
               throw new Error("Unable to send verification code. Your account may need to be reset. Please contact support.");
             }
             
-            // Fallback: return session anyway and ask user to check email
-            return {
-              success: true,
-              session: normalizedEmail,
-              message: "Please check your email for the verification code. If you didn't receive it, try again.",
-            };
+            throw new Error(`Failed to send OTP: ${authError.message}`);
           }
       } catch (userCheckError: any) {
         // User doesn't exist - this shouldn't happen in login mode, but handle gracefully
@@ -404,202 +409,155 @@ async function verifyCode(
   const normalizedEmail = email.toLowerCase().trim();
 
   try {
-    // First, try to confirm signup if this is a new user (session is UserSub or email)
-    // For new users, we need to confirm signup first, then authenticate
-    try {
-      await cognitoClient.send(
-        new ConfirmSignUpCommand({
-          ClientId: clientId,
-          Username: normalizedEmail,
-          ConfirmationCode: code,
-        })
-      );
+    // Check if this is a USER_AUTH OTP session or a signup confirmation
+    // If session looks like a Cognito session token (long string), it's from USER_AUTH
+    // If session is email or UserSub, it's from signup
+    if (session.length > 50 && !session.includes("@")) {
+      // This is a USER_AUTH session - respond to OTP challenge
+      try {
+        const challengeResponse = await cognitoClient.send(
+          new RespondToAuthChallengeCommand({
+            ClientId: clientId,
+            ChallengeName: "EMAIL_OTP",
+            Session: session,
+            ChallengeResponses: {
+              USERNAME: normalizedEmail,
+              EMAIL_OTP_CODE: code, // Use EMAIL_OTP_CODE parameter name
+            },
+          })
+        );
 
-      // After confirming, authenticate to get tokens
-      const authResponse = await cognitoClient.send(
-        new InitiateAuthCommand({
-          AuthFlow: "USER_PASSWORD_AUTH",
-          ClientId: clientId,
-          AuthParameters: {
-            USERNAME: normalizedEmail,
-            PASSWORD: "TempPassword123!@#",
-          },
-        })
-      );
+        // If we got tokens, authentication succeeded
+        if (challengeResponse.AuthenticationResult) {
+          await writeUserToRaw(normalizedEmail, userPoolId, challengeResponse.AuthenticationResult.AccessToken!);
+          return {
+            success: true,
+            accessToken: challengeResponse.AuthenticationResult.AccessToken,
+            idToken: challengeResponse.AuthenticationResult.IdToken,
+            refreshToken: challengeResponse.AuthenticationResult.RefreshToken,
+          };
+        }
 
-      // If already authenticated, return tokens
-      if (authResponse.AuthenticationResult) {
-        await writeUserToRaw(normalizedEmail, userPoolId, authResponse.AuthenticationResult.AccessToken!);
-        return {
-          success: true,
-          accessToken: authResponse.AuthenticationResult.AccessToken,
-          idToken: authResponse.AuthenticationResult.IdToken,
-          refreshToken: authResponse.AuthenticationResult.RefreshToken,
-        };
+        throw new Error("Unexpected challenge response - no tokens");
+      } catch (challengeError: any) {
+        console.error("OTP challenge error:", challengeError);
+        
+        // Check for limit exceeded errors
+        if (
+          challengeError.name === "LimitExceededException" ||
+          challengeError.name === "TooManyRequestsException" ||
+          challengeError.message?.includes("limit exceeded") ||
+          challengeError.message?.includes("too many") ||
+          challengeError.message?.includes("throttl")
+        ) {
+          throw new Error("Limit exceeded. Please wait a few minutes before trying again.");
+        }
+        
+        // Check for code mismatch
+        if (
+          challengeError.name === "CodeMismatchException" ||
+          challengeError.name === "ExpiredCodeException" ||
+          challengeError.message?.includes("Invalid") ||
+          challengeError.message?.includes("expired")
+        ) {
+          throw new Error("Invalid or expired verification code. Please request a new code.");
+        }
+        
+        throw new Error(`OTP verification failed: ${challengeError.message}`);
       }
+    } else {
+      // This is a signup confirmation flow - use ConfirmSignUp
+      // After confirming, authenticate immediately using USER_PASSWORD_AUTH (no OTP needed)
+      try {
+        await cognitoClient.send(
+          new ConfirmSignUpCommand({
+            ClientId: clientId,
+            Username: normalizedEmail,
+            ConfirmationCode: code,
+          })
+        );
 
-      throw new Error("Unexpected auth response after confirmation");
-    } catch (confirmError: any) {
-      // If ConfirmSignUp fails (user already confirmed or wrong code), verify the code differently
-      if (confirmError.name === "NotAuthorizedException" || confirmError.name === "CodeMismatchException" || confirmError.message?.includes("already confirmed")) {
-        // User is already confirmed - verify the code using Admin APIs
-        // For confirmed users, we need to verify the code and then authenticate
-        try {
-          // First, verify the code by attempting to confirm (even if already confirmed, this validates the code)
-          // If code is wrong, this will throw CodeMismatchException
+        console.log(`Signup confirmed for ${normalizedEmail}, authenticating...`);
+
+        // After confirming signup, authenticate immediately using USER_PASSWORD_AUTH
+        // This logs the user in without requiring another OTP
+        const authResponse = await cognitoClient.send(
+          new InitiateAuthCommand({
+            AuthFlow: "USER_PASSWORD_AUTH",
+            ClientId: clientId,
+            AuthParameters: {
+              USERNAME: normalizedEmail,
+              PASSWORD: "TempPassword123!@#", // Temporary password set during signup
+            },
+          })
+        );
+
+        // If authentication succeeded, return tokens immediately
+        if (authResponse.AuthenticationResult) {
+          await writeUserToRaw(normalizedEmail, userPoolId, authResponse.AuthenticationResult.AccessToken!);
+          return {
+            success: true,
+            accessToken: authResponse.AuthenticationResult.AccessToken,
+            idToken: authResponse.AuthenticationResult.IdToken,
+            refreshToken: authResponse.AuthenticationResult.RefreshToken,
+          };
+        }
+
+        throw new Error("Unexpected auth response after signup confirmation");
+      } catch (confirmError: any) {
+        console.error("Signup confirmation error:", confirmError);
+        
+        // Check for limit exceeded errors
+        if (
+          confirmError.name === "LimitExceededException" ||
+          confirmError.name === "TooManyRequestsException" ||
+          confirmError.message?.includes("limit exceeded") ||
+          confirmError.message?.includes("too many") ||
+          confirmError.message?.includes("throttl")
+        ) {
+          throw new Error("Limit exceeded. Please wait a few minutes before trying again.");
+        }
+        
+        // Check for code mismatch
+        if (
+          confirmError.name === "CodeMismatchException" ||
+          confirmError.name === "ExpiredCodeException" ||
+          confirmError.message?.includes("Invalid") ||
+          confirmError.message?.includes("expired")
+        ) {
+          throw new Error("Invalid or expired verification code. Please request a new code.");
+        }
+        
+        // If already confirmed, try to authenticate directly
+        if (confirmError.message?.includes("already confirmed")) {
           try {
-            await cognitoClient.send(
-              new ConfirmSignUpCommand({
+            const authResponse = await cognitoClient.send(
+              new InitiateAuthCommand({
+                AuthFlow: "USER_PASSWORD_AUTH",
                 ClientId: clientId,
-                Username: normalizedEmail,
-                ConfirmationCode: code,
+                AuthParameters: {
+                  USERNAME: normalizedEmail,
+                  PASSWORD: "TempPassword123!@#",
+                },
               })
             );
-          } catch (confirmCheckError: any) {
-            // Check for limit exceeded errors
-            if (
-              confirmCheckError.name === "LimitExceededException" ||
-              confirmCheckError.name === "TooManyRequestsException" ||
-              confirmCheckError.message?.includes("limit exceeded") ||
-              confirmCheckError.message?.includes("too many") ||
-              confirmCheckError.message?.includes("throttl")
-            ) {
-              throw new Error("Limit exceeded. Please wait a few minutes before trying again.");
-            }
-            
-            // If it's already confirmed, that's fine - the code was validated
-            // If it's CodeMismatchException, the code is wrong
-            if (confirmCheckError.name === "CodeMismatchException" || confirmCheckError.name === "ExpiredCodeException") {
-              throw new Error("Invalid or expired verification code. Please request a new code.");
-            }
-            // If it's "already confirmed", continue with authentication
-            if (!confirmCheckError.message?.includes("already confirmed") && confirmCheckError.name !== "NotAuthorizedException") {
-              throw confirmCheckError;
-            }
-          }
 
-          // Code is valid, now authenticate
-          const authResponse = await cognitoClient.send(
-            new InitiateAuthCommand({
-              AuthFlow: "USER_PASSWORD_AUTH",
-              ClientId: clientId,
-              AuthParameters: {
-                USERNAME: normalizedEmail,
-                PASSWORD: "TempPassword123!@#",
-              },
-            })
-          );
-
-          // If already authenticated, re-verify email and return tokens
-          if (authResponse.AuthenticationResult) {
-            // Re-verify email if it was temporarily unverified
-            try {
-              await cognitoClient.send(
-                new AdminUpdateUserAttributesCommand({
-                  UserPoolId: userPoolId,
-                  Username: normalizedEmail,
-                  UserAttributes: [
-                    {
-                      Name: "email_verified",
-                      Value: "true",
-                    },
-                  ],
-                })
-              );
-            } catch (verifyError: any) {
-              console.error("Error re-verifying email:", verifyError);
-              // Continue anyway - authentication succeeded
+            if (authResponse.AuthenticationResult) {
+              await writeUserToRaw(normalizedEmail, userPoolId, authResponse.AuthenticationResult.AccessToken!);
+              return {
+                success: true,
+                accessToken: authResponse.AuthenticationResult.AccessToken,
+                idToken: authResponse.AuthenticationResult.IdToken,
+                refreshToken: authResponse.AuthenticationResult.RefreshToken,
+              };
             }
-            
-            await writeUserToRaw(normalizedEmail, userPoolId, authResponse.AuthenticationResult.AccessToken!);
-            return {
-              success: true,
-              accessToken: authResponse.AuthenticationResult.AccessToken,
-              idToken: authResponse.AuthenticationResult.IdToken,
-              refreshToken: authResponse.AuthenticationResult.RefreshToken,
-            };
+          } catch (authError: any) {
+            throw new Error(`Authentication failed: ${authError.message}`);
           }
-
-          throw new Error("Unexpected auth response");
-        } catch (authError: any) {
-          console.error("Auth after confirm error:", authError);
-          
-          // Check for limit exceeded errors
-          if (
-            authError.name === "LimitExceededException" ||
-            authError.name === "TooManyRequestsException" ||
-            authError.message?.includes("limit exceeded") ||
-            authError.message?.includes("too many") ||
-            authError.message?.includes("throttl")
-          ) {
-            throw new Error("Limit exceeded. Please wait a few minutes before trying again.");
-          }
-          
-          // If authentication fails, the code might be wrong or user not confirmed
-          if (authError.name === "UserNotConfirmedException") {
-            throw new Error("Email not confirmed. Please check your email for the verification code and try again.");
-          }
-          // Re-throw code mismatch errors
-          if (authError.message?.includes("Invalid or expired") || authError.message?.includes("CodeMismatch")) {
-            throw authError;
-          }
-          throw authError;
         }
+        
+        throw new Error(`Verification failed: ${confirmError.message}`);
       }
-      
-      // If ConfirmSignUp fails for other reasons, try again with email as username
-      // This handles the case where session is email address
-      if (session === normalizedEmail || session.includes("@")) {
-        try {
-          await cognitoClient.send(
-            new ConfirmSignUpCommand({
-              ClientId: clientId,
-              Username: normalizedEmail,
-              ConfirmationCode: code,
-            })
-          );
-
-          // After confirming, authenticate
-          const authResponse = await cognitoClient.send(
-            new InitiateAuthCommand({
-              AuthFlow: "USER_PASSWORD_AUTH",
-              ClientId: clientId,
-              AuthParameters: {
-                USERNAME: normalizedEmail,
-                PASSWORD: "TempPassword123!@#",
-              },
-            })
-          );
-
-          // If already authenticated
-          if (authResponse.AuthenticationResult) {
-            await writeUserToRaw(normalizedEmail, userPoolId, authResponse.AuthenticationResult.AccessToken!);
-            return {
-              success: true,
-              accessToken: authResponse.AuthenticationResult.AccessToken,
-              idToken: authResponse.AuthenticationResult.IdToken,
-              refreshToken: authResponse.AuthenticationResult.RefreshToken,
-            };
-          }
-        } catch (retryConfirmError: any) {
-          console.error("Retry confirm error:", retryConfirmError);
-          
-          // Check for limit exceeded errors
-          if (
-            retryConfirmError.name === "LimitExceededException" ||
-            retryConfirmError.name === "TooManyRequestsException" ||
-            retryConfirmError.message?.includes("limit exceeded") ||
-            retryConfirmError.message?.includes("too many") ||
-            retryConfirmError.message?.includes("throttl")
-          ) {
-            throw new Error("Limit exceeded. Please wait a few minutes before trying again.");
-          }
-          
-          throw confirmError; // Throw original confirm error
-        }
-      }
-
-      throw confirmError;
     }
   } catch (error: any) {
     console.error("Verify code error:", error.name, error.message);
@@ -616,6 +574,48 @@ async function verifyCode(
     }
     
     throw new Error(`Verification failed: ${error.message}`);
+  }
+}
+
+/**
+ * Refresh access and ID tokens using a refresh token
+ * This enables infinite sessions (refresh tokens last up to 10 years)
+ */
+async function refreshToken(refreshToken: string, clientId: string) {
+  try {
+    const response = await cognitoClient.send(
+      new InitiateAuthCommand({
+        AuthFlow: "REFRESH_TOKEN_AUTH",
+        ClientId: clientId,
+        AuthParameters: {
+          REFRESH_TOKEN: refreshToken,
+        },
+      })
+    );
+
+    if (response.AuthenticationResult?.AccessToken && response.AuthenticationResult?.IdToken) {
+      return {
+        success: true,
+        accessToken: response.AuthenticationResult.AccessToken,
+        idToken: response.AuthenticationResult.IdToken,
+        // Note: Refresh token is not returned in refresh response - use the same one
+        refreshToken: refreshToken,
+      };
+    }
+
+    throw new Error("Failed to refresh tokens");
+  } catch (error: any) {
+    console.error("Token refresh error:", error);
+    
+    if (
+      error.name === "NotAuthorizedException" ||
+      error.message?.includes("Invalid Refresh Token") ||
+      error.message?.includes("expired")
+    ) {
+      throw new Error("Refresh token is invalid or expired. Please log in again.");
+    }
+    
+    throw new Error(`Failed to refresh tokens: ${error.message}`);
   }
 }
 
@@ -689,7 +689,6 @@ async function writeUserToRaw(email: string, userPoolId: string, accessToken: st
       user_id: userId,
       email: email,
       username: userResponse.Username,
-      user_status: userResponse.UserStatus,
       created_at: now.toISOString(),
       last_login_at: now.toISOString(),
       user_attributes: userAttributes || {},
@@ -809,6 +808,12 @@ async function handleAuthRequest(event: AuthEvent, userPoolId: string, clientId:
         throw new Error("accessToken is required");
       }
       return await getUser(event.accessToken);
+
+    case "refreshToken":
+      if (!event.refreshToken) {
+        throw new Error("refreshToken is required");
+      }
+      return await refreshToken(event.refreshToken, clientId);
 
     default:
       throw new Error(`Unknown action: ${event.action}`);

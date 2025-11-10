@@ -1,11 +1,12 @@
 import { bucket } from "./storage";
 import { authFunction } from "./functions";
+import { userPool, userPoolClient } from "./auth";
 import { athenaDatabase } from "./athena";
 // import { jsonToTableJob } from "./glue"; // Commented out - universal ETL job disabled
 
 export const web = new sst.aws.Nextjs("BUDDYWeb", {
   path: "packages/web",
-  link: [bucket, authFunction], // jsonToTableJob removed - universal ETL job disabled
+  link: [bucket, authFunction, userPool, userPoolClient], // jsonToTableJob removed - universal ETL job disabled
   domain: "find-a-buddy.com",
   permissions: [
     // Glue job permissions commented out - universal ETL job disabled
